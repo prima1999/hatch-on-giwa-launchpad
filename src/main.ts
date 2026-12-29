@@ -731,8 +731,15 @@ function renderConfig(snapshot: ConfigSnapshot): void {
   ]);
 }
 
-async function loadConfig(configId: bigint): Promise<ConfigSnapshot> {
-  const block = await finalizedBlock();
+async function loadConfig(
+  configId: bigint,
+  minimumBlock?: bigint,
+): Promise<ConfigSnapshot> {
+  const finalized = await finalizedBlock();
+  const block =
+    minimumBlock !== undefined && minimumBlock > finalized
+      ? minimumBlock
+      : finalized;
   const snapshot = await getAmmoraV4ConfigAtBlock(
     publicClient,
     launch.configRegistry,
@@ -1287,8 +1294,15 @@ async function readTokenMeta(
   return { name, symbol, decimals };
 }
 
-async function selectCurve(curveAddress: Address): Promise<void> {
-  const block = await finalizedBlock();
+async function selectCurve(
+  curveAddress: Address,
+  minimumBlock?: bigint,
+): Promise<void> {
+  const finalized = await finalizedBlock();
+  const block =
+    minimumBlock !== undefined && minimumBlock > finalized
+      ? minimumBlock
+      : finalized;
   const client = new AmmoraV4LaunchCurveClient(publicClient, curveAddress, {
     launchFactory: launch.factory,
     feePolicy: launch.feePolicy,
@@ -1905,7 +1919,7 @@ async function handleReceipt(
         receipt,
         launch.configRegistry,
       );
-      await loadConfig(parsed.configId);
+      await loadConfig(parsed.configId, receipt.blockNumber);
       return `Config #${parsed.configId.toString()} registered. Hash ${parsed.configHash}.`;
     }
     case "register-and-create": {
@@ -1917,13 +1931,13 @@ async function handleReceipt(
         receipt,
         launch.factory,
       );
-      await loadConfig(configReceipt.configId);
-      await selectCurve(launchReceipt.curve);
+      await loadConfig(configReceipt.configId, receipt.blockNumber);
+      await selectCurve(launchReceipt.curve, receipt.blockNumber);
       return `Config #${configReceipt.configId.toString()} registered and token created. Token ${launchReceipt.token}; curve ${launchReceipt.curve}.`;
     }
     case "create-token": {
       const parsed = parseAmmoraV4LaunchCreatedReceipt(receipt, launch.factory);
-      await selectCurve(parsed.curve);
+      await selectCurve(parsed.curve, receipt.blockNumber);
       return `Token created under Config #${parsed.configId.toString()}. Token ${parsed.token}; curve ${parsed.curve}.`;
     }
     case "approval": {
@@ -1958,7 +1972,7 @@ async function handleReceipt(
           minimumAmountOut: plan.context.minimumAmountOut as bigint,
         },
       );
-      await selectCurve(plan.context.curve as Address);
+      await selectCurve(plan.context.curve as Address, receipt.blockNumber);
       return `Swap confirmed. Consumed ${parsed.consumedAmountIn.toString()} raw input; received ${parsed.amountOut.toString()} raw output; fee ${parsed.fee.toString()} raw fee units; leftover ${parsed.amountLeft.toString()}.`;
     }
     case "migrate": {
@@ -1966,7 +1980,7 @@ async function handleReceipt(
         receipt,
         plan.context.curve as Address,
       );
-      await selectCurve(plan.context.curve as Address);
+      await selectCurve(plan.context.curve as Address, receipt.blockNumber);
       return `Migration confirmed. Canonical pool ${parsed.canonicalPool}; base ${parsed.baseAmount.toString()} raw; quote ${parsed.quoteAmount.toString()} raw; liquidity ${parsed.liquidity.toString()}.`;
     }
   }

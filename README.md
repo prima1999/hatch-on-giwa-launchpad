@@ -2,6 +2,9 @@
 
 Public testnet app: https://prima1999.github.io/hatch-on-giwa-launchpad/
 
+Registered Hatch Config: **#310**, owner/Partner
+`0xB17b9828A90294197c7cC959807FDD3e6EBc3707`, gross curve fee 1.5%.
+
 A GIWA Sepolia token launchpad built with the exact Ammora TypeScript SDK
 version requested:
 
