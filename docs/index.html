@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Hatch on giwa — a GIWA Sepolia testnet token launchpad using the Ammora TypeScript SDK."
+    />
+    <title>Hatch on giwa — GIWA Sepolia Launchpad</title>
+    <script type="module" crossorigin src="./assets/index-C3olJ-n7.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BSTxC3pc.css">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Hatch on giwa home">
+        <span class="egg" aria-hidden="true"><span></span></span>
+        <span>
+          <strong>Hatch on giwa</strong>
+          <small>GIWA Sepolia launchpad</small>
+        </span>
+      </a>
+      <div class="top-actions">
+        <span class="pill pill-testnet">Testnet only · chain 91342</span>
+        <button id="walletButton" class="button button-primary" type="button">
+          Connect wallet
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Ammora SDK 0.4.4 · pinned deployment catalog</p>
+          <h1>Launch it. Trade the curve. Watch it hatch.</h1>
+          <p class="hero-copy">
+            Create a token, quote bonding-curve buys and sells, and follow
+            graduation to the destination pool. Every transaction is simulated
+            and shown as a preview first — nothing asks for a signature until
+            you explicitly confirm that exact plan.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#create">Create a token</a>
+            <a class="button button-ghost" href="#market">Explore recent launches</a>
+          </div>
+        </div>
+        <aside class="status-card" aria-live="polite">
+          <div class="status-heading">
+            <span id="deploymentDot" class="dot dot-waiting"></span>
+            <strong id="deploymentStatus">Checking deployment…</strong>
+          </div>
+          <dl id="deploymentDetails" class="details"></dl>
+          <p id="walletStatus" class="muted">Wallet not connected.</p>
+        </aside>
+      </section>
+
+      <div id="notice" class="notice notice-info" role="status" aria-live="polite">
+        Loading the pinned GIWA Sepolia deployment and checking supported fee presets…
+      </div>
+
+      <section class="grid grid-two">
+        <article class="panel" id="operator">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Operator setup</p>
+              <h2>Launch configuration &amp; owner fee</h2>
+            </div>
+            <span id="configBadge" class="pill">No Config loaded</span>
+          </div>
+
+          <p>
+            Preferred owner fee: <strong>1.5%</strong>. In Ammora V4 this is the
+            gross curve trading fee. The protocol receives 20% of that fee; the
+            remaining 80% is split between Creator and Partner/operator.
+          </p>
+          <p id="feeSupportStatus" class="muted">
+            Checking each preset with SDK validation and a live eth_call simulation…
+          </p>
+          <div id="feePresets" class="preset-grid" role="radiogroup" aria-label="Supported gross curve fee presets"></div>
+          <div id="feeSplitPreview" class="callout"></div>
+
+          <label>
+            Creator share of the non-protocol fee
+            <select id="creatorShare">
+              <option value="0">0% Creator / 100% Partner</option>
+              <option value="2500">25% Creator / 75% Partner</option>
+              <option value="3000" selected>30% Creator / 70% Partner</option>
+              <option value="5000">50% Creator / 50% Partner</option>
+              <option value="7000">70% Creator / 30% Partner</option>
+            </select>
+          </label>
+
+          <div class="economics">
+            <h3>Fixed testnet economics for a new Hatch Config</h3>
+            <ul>
+              <li>1,000,000,000 supply · 6 decimals</li>
+              <li>800,000,000 on the bonding curve · 200,000,000 reserved for migration</li>
+              <li>Start FDV ≈ 2.03125 WETH · graduation FDV ≈ 32.5 WETH</li>
+              <li>Graduation target: 6.5 WETH net quote reserves</li>
+              <li>Compounding destination pool · post-graduation pool fee 1%</li>
+              <li>Pool-creation fee 0 ETH · migration quote fee 0%</li>
+              <li>LP distribution: 62.5% Partner locked · 37.5% Creator locked</li>
+            </ul>
+            <p class="muted">
+              Registering a Config makes these terms immutable. Different terms
+              require a new Config. The connected wallet becomes Partner
+              recipient and leftover receiver for a new Hatch Config.
+            </p>
+          </div>
+
+          <div class="inline-form">
+            <label>
+              Existing Config ID
+              <input id="configIdInput" inputmode="numeric" placeholder="e.g. 310" />
+            </label>
+            <button id="loadConfigButton" class="button button-ghost" type="button">
+              Load Config
+            </button>
+          </div>
+          <div id="configDetails" class="details-box muted">
+            No Config loaded yet. Register one, paste an existing ID, or set
+            VITE_HATCH_CONFIG_ID for a public deployment.
+          </div>
+          <button id="registerConfigButton" class="button button-primary button-wide" type="button">
+            Preview Config registration
+          </button>
+        </article>
+
+        <article class="panel" id="create">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Token creation</p>
+              <h2>Create under the loaded Config</h2>
+            </div>
+            <span class="pill">Preview first</span>
+          </div>
+
+          <form id="createForm">
+            <label>
+              Token name
+              <input id="tokenName" maxlength="64" placeholder="Hatch Example" required />
+            </label>
+            <label>
+              Symbol
+              <input id="tokenSymbol" maxlength="16" placeholder="HATCH" required />
+            </label>
+            <label>
+              Description
+              <textarea id="tokenDescription" rows="3" maxlength="500" placeholder="What is hatching?"></textarea>
+            </label>
+            <label>
+              Image URL (optional, stored in metadata only)
+              <input id="tokenImage" type="url" placeholder="https://… or ipfs://…" />
+            </label>
+            <label>
+              Custom metadata URI (optional; overrides generated data URI)
+              <input id="metadataUri" placeholder="ipfs://… or https://…" />
+            </label>
+            <label class="checkbox-row">
+              <input id="registerAndCreate" type="checkbox" />
+              <span>
+                If no Config is loaded, register the Hatch Config and create
+                this token in one transaction
+              </span>
+            </label>
+            <button class="button button-primary button-wide" type="submit">
+              Quote fees &amp; preview creation
+            </button>
+          </form>
+          <p class="muted">
+            Creation pays native GIWA Sepolia ETH for gas plus the Config’s
+            pool-creation fee. A new Hatch Config sets that fee to 0 ETH.
+            Token decimals come from the Config.
+          </p>
+        </article>
+      </section>
+
+      <section class="panel" id="market">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Configured market</p>
+            <h2>Recent launches &amp; curve lookup</h2>
+          </div>
+          <button id="refreshMarketButton" class="button button-ghost" type="button">
+            Refresh
+          </button>
+        </div>
+
+        <div class="inline-form lookup-form">
+          <label>
+            Token or curve address
+            <input id="curveLookupInput" placeholder="0x…" spellcheck="false" />
+          </label>
+          <button id="lookupCurveButton" class="button button-primary" type="button">
+            Open market
+          </button>
+          <label class="checkbox-row compact">
+            <input id="hatchOnly" type="checkbox" />
+            <span>Hatch Config only</span>
+          </label>
+        </div>
+        <p id="marketStatus" class="muted">Reading recent LaunchCreated logs from the pinned factory…</p>
+        <div id="launchList" class="launch-grid"></div>
+      </section>
+
+      <section class="grid grid-trade">
+        <article class="panel" id="trade">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Bonding curve</p>
+              <h2 id="selectedTitle">Select a launch</h2>
+            </div>
+            <span id="curveStatusBadge" class="pill">No curve selected</span>
+          </div>
+
+          <dl id="curveDetails" class="details details-grid"></dl>
+          <div id="balanceDetails" class="details-box muted">
+            Connect a wallet to see native ETH, WETH, token balance, and allowance.
+          </div>
+
+          <div class="segmented" role="tablist" aria-label="Trade side">
+            <button id="buyTab" class="segment active" type="button">Buy with WETH</button>
+            <button id="sellTab" class="segment" type="button">Sell token</button>
+          </div>
+
+          <form id="tradeForm">
+            <label>
+              <span id="tradeAmountLabel">Amount in (WETH)</span>
+              <input id="tradeAmount" inputmode="decimal" placeholder="0.001" required />
+            </label>
+            <label>
+              Slippage tolerance (%)
+              <input id="slippage" inputmode="decimal" value="1" required />
+            </label>
+            <button class="button button-primary button-wide" type="submit">
+              Quote &amp; build transaction preview
+            </button>
+          </form>
+
+          <div id="quoteDetails" class="details-box muted">
+            Quote output, consumed/refunded input, minimum output, fee split,
+            approval, deadline, gas, and total native cost will appear here
+            before any signature request.
+          </div>
+
+          <button id="wrapButton" class="button button-ghost button-wide" type="button">
+            Preview wrapping the buy amount from ETH to WETH
+          </button>
+          <p class="muted">
+            Approvals are exact-amount only. If approval is needed, it is a
+            separate preview and signature; the swap must be re-quoted and
+            re-previewed after the approval receipt.
+          </p>
+        </article>
+
+        <article class="panel" id="graduation">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Graduation</p>
+              <h2>Curve → destination pool</h2>
+            </div>
+            <span id="graduationBadge" class="pill">Waiting for curve</span>
+          </div>
+
+          <div class="progress-wrap">
+            <div class="progress-labels">
+              <span>Net WETH reserves</span>
+              <strong id="graduationPercent">—</strong>
+            </div>
+            <div class="progress-track">
+              <div id="graduationBar" class="progress-bar"></div>
+            </div>
+            <p id="graduationAmounts" class="muted">Select a curve to read its target.</p>
+          </div>
+
+          <dl id="graduationDetails" class="details"></dl>
+          <div class="callout">
+            Graduation has two stages: the final buy makes the curve
+            ReadyToMigrate, then a separate permissionless migrate()
+            transaction creates the destination pool. Reaching the WETH target
+            alone does not mean the pool is live.
+          </div>
+          <button id="migrateButton" class="button button-primary button-wide" type="button" disabled>
+            Preview migration
+          </button>
+        </article>
+      </section>
+
+      <section id="previewPanel" class="panel preview-panel" aria-live="polite">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Transaction preview</p>
+            <h2 id="previewTitle">No transaction prepared</h2>
+          </div>
+          <span id="previewBadge" class="pill">Preview only</span>
+        </div>
+        <div id="previewBody" class="muted">
+          Build a Config, creation, approval, wrap, swap, or migration preview.
+          This panel will show the exact target, value, calldata hash, gas
+          limit, fee cap, expected fees, warnings, and expiry.
+        </div>
+        <label class="checkbox-row confirm-row">
+          <input id="confirmPlan" type="checkbox" disabled />
+          <span>
+            I reviewed this exact preview and explicitly confirm sending it to
+            my wallet for signature on GIWA Sepolia.
+          </span>
+        </label>
+        <div class="preview-actions">
+          <button id="sendPlanButton" class="button button-primary" type="button" disabled>
+            Confirm &amp; request wallet signature
+          </button>
+          <button id="discardPlanButton" class="button button-ghost" type="button" disabled>
+            Discard preview
+          </button>
+        </div>
+        <p id="transactionStatus" class="muted"></p>
+      </section>
+
+      <section class="panel walkthrough">
+        <p class="eyebrow">Testnet walkthrough</p>
+        <h2>From wallet to graduation</h2>
+        <ol>
+          <li>Connect an injected wallet and switch/add GIWA Sepolia (91342).</li>
+          <li>Operator: choose a supported fee preset and creator split, preview, then register the Hatch Config.</li>
+          <li>Creator: create a token under that Config, or register + create in one previewed transaction.</li>
+          <li>Trader: wrap test ETH to WETH if needed, approve the exact buy amount, re-quote, then confirm the swap preview.</li>
+          <li>Sell back through the curve while it is active; partial sells are blocked.</li>
+          <li>When the final buy reaches the target, preview and confirm the separate migration transaction.</li>
+          <li>Verify the canonical pool from the migration receipt and curve state before treating graduated trading as live.</li>
+        </ol>
+        <p class="muted">
+          Full local setup, safety notes, and verification commands are in the
+          project README. Ammora’s SDK is beta testnet software; this app does
+          not claim mainnet readiness or real-fund safety.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Hatch on giwa</span>
+      <span>GIWA Sepolia testnet · Ammora SDK 0.4.4 · No transaction without explicit preview confirmation</span>
+    </footer>
+
+  </body>
+</html>
