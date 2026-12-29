@@ -1,5 +1,7 @@
 # Hatch on giwa
 
+Public testnet app: https://prima1999.github.io/hatch-on-giwa-launchpad/
+
 A GIWA Sepolia token launchpad built with the exact Ammora TypeScript SDK
 version requested:
 
