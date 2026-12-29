@@ -1344,7 +1344,7 @@ async function selectCurve(
   byId<HTMLInputElement>("curveLookupInput").value = curveAddress;
   renderSelectedMarket();
   renderLaunches();
-  await refreshBalances();
+  await refreshBalances(block);
   setNotice(
     `Market loaded: ${baseMeta.name} (${baseMeta.symbol}) · ${statusLabel(curveState.status)} · block ${block.toString()}.`,
   );
@@ -1489,7 +1489,7 @@ function renderSelectedMarket(): void {
   updateTradeLabels();
 }
 
-async function refreshBalances(): Promise<void> {
+async function refreshBalances(minimumBlock?: bigint): Promise<void> {
   const selected = state.selected;
   const box = byId("balanceDetails");
   if (!selected) return;
@@ -1500,32 +1500,42 @@ async function refreshBalances(): Promise<void> {
     return;
   }
   const account = state.account;
+  const blockNumber =
+    minimumBlock !== undefined
+      ? minimumBlock > (await finalizedBlock())
+        ? minimumBlock
+        : undefined
+      : undefined;
   const [native, quoteBalance, baseBalance, quoteAllowance, baseAllowance] =
     await Promise.all([
-      publicClient.getBalance({ address: account }),
+      publicClient.getBalance({ address: account, blockNumber }),
       publicClient.readContract({
         address: selected.state.quoteToken,
         abi: erc20Abi,
         functionName: "balanceOf",
         args: [account],
+        blockNumber,
       }),
       publicClient.readContract({
         address: selected.token,
         abi: erc20Abi,
         functionName: "balanceOf",
         args: [account],
+        blockNumber,
       }),
       publicClient.readContract({
         address: selected.state.quoteToken,
         abi: erc20Abi,
         functionName: "allowance",
         args: [account, selected.curve],
+        blockNumber,
       }),
       publicClient.readContract({
         address: selected.token,
         abi: erc20Abi,
         functionName: "allowance",
         args: [account, selected.curve],
+        blockNumber,
       }),
     ]);
   renderRowsBox(box, [
@@ -1907,6 +1917,76 @@ function setTransactionStatus(message: string, hash?: Hex): void {
   }
 }
 
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isReceiptNotFound(error: unknown): boolean {
+  const message = errorMessage(error).toLowerCase();
+  return (
+    message.includes("requested resource not found") ||
+    message.includes("transaction receipt") && message.includes("not found") ||
+    message.includes("receipt not found")
+  );
+}
+
+async function waitForReceiptWithRetry(
+  hash: Hex,
+): Promise<
+  Awaited<ReturnType<typeof publicClient.waitForTransactionReceipt>>
+> {
+  const deadline = Date.now() + 180_000;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      return await publicClient.waitForTransactionReceipt({
+        hash,
+        confirmations: 1,
+        timeout: 30_000,
+        pollingInterval: 2_000,
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isReceiptNotFound(error) && !/timeout|timed out/i.test(errorMessage(error))) {
+        throw error;
+      }
+    }
+    try {
+      return await publicClient.getTransactionReceipt({ hash });
+    } catch (error) {
+      lastError = error;
+      if (!isReceiptNotFound(error)) throw error;
+    }
+    await sleep(3_000);
+  }
+  throw new Error(
+    `Receipt wait timed out; outcome is unknown. Last RPC response: ${errorMessage(lastError)}`,
+  );
+}
+
+async function readAllowanceWithRetry(
+  token: Address,
+  account: Address,
+  spender: Address,
+  amount: bigint,
+  receiptBlock: bigint,
+): Promise<bigint> {
+  let allowance = 0n;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    allowance = await publicClient.readContract({
+      address: token,
+      abi: erc20Abi,
+      functionName: "allowance",
+      args: [account, spender],
+      blockNumber: attempt === 0 ? receiptBlock : undefined,
+    });
+    if (allowance >= amount) return allowance;
+    await sleep(2_000);
+  }
+  return allowance;
+}
+
 async function handleReceipt(
   plan: TxPlan,
   receipt: Awaited<
@@ -1944,20 +2024,21 @@ async function handleReceipt(
       const token = plan.context.token as Address;
       const spender = plan.context.spender as Address;
       const amount = plan.context.amount as bigint;
-      const allowance = await publicClient.readContract({
-        address: token,
-        abi: erc20Abi,
-        functionName: "allowance",
-        args: [plan.account, spender],
-      });
+      const allowance = await readAllowanceWithRetry(
+        token,
+        plan.account,
+        spender,
+        amount,
+        receipt.blockNumber,
+      );
       if (allowance < amount) {
-        throw new Error("Approval receipt confirmed but allowance read is still below the exact amount.");
+        return "Exact approval transaction confirmed, but the RPC allowance read is still catching up. Wait a few seconds, refresh the page, then re-quote; do not approve again unless the refreshed allowance is still below the exact amount.";
       }
-      await refreshBalances();
+      await refreshBalances(receipt.blockNumber);
       return "Exact approval confirmed. Re-quote and confirm a fresh swap preview; the swap has not been sent.";
     }
     case "wrap": {
-      await refreshBalances();
+      await refreshBalances(receipt.blockNumber);
       return "Wrap confirmed. Re-quote the buy before confirming a swap preview.";
     }
     case "swap": {
@@ -2023,23 +2104,35 @@ async function sendPlan(): Promise<void> {
       maxPriorityFeePerGas: plan.maxPriorityFeePerGas,
     });
     setTransactionStatus("Transaction submitted; waiting for receipt. Do not resubmit.", hash);
-    const receipt = await publicClient.waitForTransactionReceipt({
-      hash,
-      confirmations: 1,
-      timeout: 180_000,
-    });
+    const receipt = await waitForReceiptWithRetry(hash);
     if (receipt.status !== "success") {
+      state.plan = null;
+      renderPlan();
       throw new Error(`Transaction reverted in block ${receipt.blockNumber.toString()}.`);
     }
-    const message = await handleReceipt(plan, receipt);
+    // The transaction is final at this point. Clear the preview before any
+    // post-receipt refresh so an RPC/indexer lag can never leave the same
+    // transaction confirmable again.
     state.plan = null;
     renderPlan();
-    setTransactionStatus(message, hash);
-    setNotice(message);
+    try {
+      const message = await handleReceipt(plan, receipt);
+      setTransactionStatus(message, hash);
+      setNotice(message);
+    } catch (refreshError) {
+      const message =
+        `Transaction confirmed in block ${receipt.blockNumber.toString()}, ` +
+        `but the page refresh is still catching up (${errorMessage(refreshError)}). ` +
+        "Do not resubmit; wait a few seconds and refresh the page.";
+      setTransactionStatus(message, hash);
+      setNotice(message, "warning");
+    }
     void refreshLaunches().catch(() => undefined);
   } catch (error) {
     const message = errorMessage(error);
-    if (hash && /timeout|timed out/i.test(message)) {
+    if (hash && /timeout|timed out|outcome is unknown/i.test(message)) {
+      state.plan = null;
+      renderPlan();
       setTransactionStatus(
         "Receipt wait timed out; outcome is unknown. Check the explorer and do not resubmit until the original transaction is resolved.",
         hash,
